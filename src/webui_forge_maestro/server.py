@@ -112,9 +112,15 @@ class ToolHandlers:
         upscaling_resize_h: int | None = None,
         upscaler_1: str | None = None,
         upscaler_2: str | None = None,
-        output_path: str | None = None,
+        subfolder: str | None = None,
     ) -> list[dict[str, str]]:
-        """Upscale one or more images on disk via Forge's extra-batch-images endpoint."""
+        """Upscale one or more images on disk via Forge's extra-batch-images endpoint.
+
+        Outputs land under the configured output root as
+        ``upscaled_<original-name>``. Pass ``subfolder`` to group them; you
+        cannot choose the root.
+        """
+        dest_dir = resolve_subfolder(self._settings.output_dir, subfolder)
         encoded = [
             ExtraBatchImageItem(
                 data=base64.b64encode(Path(p).read_bytes()).decode("ascii"),
@@ -154,7 +160,6 @@ class ToolHandlers:
         if not response.images:
             raise ForgeEmptyResponseError(self._forge.base_url, "/sdapi/v1/extra-batch-images")
 
-        dest_dir = Path(output_path) if output_path else self._settings.output_dir
         results: list[dict[str, str]] = []
         for source_path, b64_image in zip(images, response.images, strict=True):
             path = save_upscaled_image(
