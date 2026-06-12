@@ -5,8 +5,9 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from webui_forge_maestro.errors import LocalIOError
+from webui_forge_maestro.errors import InvalidSubfolderError, LocalIOError
 from webui_forge_maestro.output import (
+    resolve_subfolder,
     save_generated_image,
     save_upscaled_image,
 )
@@ -142,3 +143,39 @@ def test_save_upscaled_image_raises_local_io_error_when_write_fails(
     assert exc.value.operation == "write"
     assert exc.value.abs_path == (tmp_path / "upscaled_cat.png").resolve()
     assert "disk full" in str(exc.value)
+
+
+def test_resolve_subfolder_returns_root_for_none(tmp_path: Path) -> None:
+    assert resolve_subfolder(tmp_path, None) == tmp_path
+
+
+def test_resolve_subfolder_returns_root_for_empty_string(tmp_path: Path) -> None:
+    assert resolve_subfolder(tmp_path, "") == tmp_path
+
+
+def test_resolve_subfolder_allows_single_segment(tmp_path: Path) -> None:
+    assert resolve_subfolder(tmp_path, "flowers") == tmp_path / "flowers"
+
+
+def test_resolve_subfolder_allows_nested_segments(tmp_path: Path) -> None:
+    assert resolve_subfolder(tmp_path, "flowers/red") == tmp_path / "flowers" / "red"
+
+
+def test_resolve_subfolder_result_stays_under_root(tmp_path: Path) -> None:
+    result = resolve_subfolder(tmp_path, "flowers/red")
+    assert result.is_relative_to(tmp_path)
+
+
+@pytest.mark.parametrize("bad", ["cat.png", "flowers/cat.jpeg", "shot.WEBP"])
+def test_resolve_subfolder_rejects_file_shaped_paths(tmp_path: Path, bad: str) -> None:
+    with pytest.raises(InvalidSubfolderError) as exc:
+        resolve_subfolder(tmp_path, bad)
+    assert "file name" in str(exc.value)
+    assert exc.value.subfolder == bad
+
+
+@pytest.mark.parametrize("bad", ["Flowers", "v1.5", "../escape", "/abs", "a b", "a\\b", "flowers/"])
+def test_resolve_subfolder_rejects_out_of_charset(tmp_path: Path, bad: str) -> None:
+    with pytest.raises(InvalidSubfolderError) as exc:
+        resolve_subfolder(tmp_path, bad)
+    assert exc.value.subfolder == bad
