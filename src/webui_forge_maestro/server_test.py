@@ -397,3 +397,71 @@ def test_generate_image_falls_back_to_global_when_active_model_not_found(
 
     request = fake_forge.txt2img.call_args.args[0]
     assert request.steps == 25
+
+
+def test_set_model_defaults_merges_and_returns(fake_forge: Mock, tmp_path: Path) -> None:
+    settings = Settings(
+        webui_url=HttpUrl("http://forge.test"),
+        output_dir=tmp_path,
+        defaults_file=tmp_path / "defaults.json",
+    )
+    handlers = ToolHandlers(fake_forge, settings)
+
+    result = handlers.set_model_defaults(model="flux1-dev", steps=20)
+
+    assert result == {"model": "flux1-dev", "defaults": {"steps": 20}}
+
+    result2 = handlers.set_model_defaults(model="flux1-dev", cfg_scale=1.0)
+
+    assert result2["model"] == "flux1-dev"
+    inner = result2["defaults"]
+    assert isinstance(inner, dict)
+    assert inner["steps"] == 20
+    assert inner["cfg_scale"] == 1.0
+
+
+def test_get_model_defaults_returns_empty_then_populated(fake_forge: Mock, tmp_path: Path) -> None:
+    settings = Settings(
+        webui_url=HttpUrl("http://forge.test"),
+        output_dir=tmp_path,
+        defaults_file=tmp_path / "defaults.json",
+    )
+    handlers = ToolHandlers(fake_forge, settings)
+
+    result = handlers.get_model_defaults(model="flux1-dev")
+
+    assert result == {"model": "flux1-dev", "defaults": {}}
+
+    handlers.set_model_defaults(model="flux1-dev", steps=10)
+    result2 = handlers.get_model_defaults(model="flux1-dev")
+
+    assert result2 == {"model": "flux1-dev", "defaults": {"steps": 10}}
+
+
+def test_list_model_defaults_returns_all_saved(fake_forge: Mock, tmp_path: Path) -> None:
+    settings = Settings(
+        webui_url=HttpUrl("http://forge.test"),
+        output_dir=tmp_path,
+        defaults_file=tmp_path / "defaults.json",
+    )
+    handlers = ToolHandlers(fake_forge, settings)
+
+    handlers.set_model_defaults(model="flux1-dev", steps=12)
+    handlers.set_model_defaults(model="sd_xl_base_1.0", width=768, height=768)
+
+    result = handlers.list_model_defaults()
+
+    assert result == {
+        "flux1-dev": {"steps": 12},
+        "sd_xl_base_1.0": {"width": 768, "height": 768},
+    }
+
+
+def test_create_server_registers_defaults_tools(fake_forge: Mock, settings: Settings) -> None:
+    handlers = ToolHandlers(fake_forge, settings)
+    mcp = create_server(handlers)
+    tools = asyncio.run(mcp.list_tools())
+    tool_names = [tool.name for tool in tools]
+    assert "set_model_defaults" in tool_names
+    assert "get_model_defaults" in tool_names
+    assert "list_model_defaults" in tool_names

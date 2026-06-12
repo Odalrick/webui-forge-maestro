@@ -215,6 +215,43 @@ class ToolHandlers:
             results.append({"path": str(path)})
         return results
 
+    def set_model_defaults(
+        self,
+        model: str,
+        steps: int | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        cfg_scale: float | None = None,
+        sampler_name: str | None = None,
+        scheduler_name: str | None = None,
+        distilled_cfg_scale: float | None = None,
+    ) -> dict[str, object]:
+        """Save/merge default generate_image parameters for one model (by
+        hash-free ``model_name``). Only the fields you pass change; the rest of the
+        model's saved defaults are preserved. Returns the model's full saved
+        defaults after the merge."""
+        patch = defaults_store.ModelDefaults(
+            steps=steps,
+            width=width,
+            height=height,
+            cfg_scale=cfg_scale,
+            sampler_name=sampler_name,
+            scheduler_name=scheduler_name,
+            distilled_cfg_scale=distilled_cfg_scale,
+        )
+        merged = defaults_store.set_model_defaults(self._settings.defaults_file, model, patch)
+        return {"model": model, "defaults": merged.model_dump(exclude_none=True)}
+
+    def get_model_defaults(self, model: str) -> dict[str, object]:
+        """Return the saved defaults for ``model`` (empty if none saved)."""
+        saved = defaults_store.get_model_defaults(self._settings.defaults_file, model)
+        return {"model": model, "defaults": saved.model_dump(exclude_none=True) if saved else {}}
+
+    def list_model_defaults(self) -> dict[str, dict[str, object]]:
+        """Return saved defaults for every model that has any, keyed by model_name."""
+        saved = defaults_store.list_model_defaults(self._settings.defaults_file)
+        return {model: defaults.model_dump(exclude_none=True) for model, defaults in saved.items()}
+
 
 def create_server(handlers: ToolHandlers) -> FastMCP:
     mcp = FastMCP("maestro-webui-forge")
@@ -223,4 +260,7 @@ def create_server(handlers: ToolHandlers) -> FastMCP:
     mcp.tool()(handlers.set_sd_model)
     mcp.tool()(handlers.generate_image)
     mcp.tool()(handlers.upscale_images)
+    mcp.tool()(handlers.set_model_defaults)
+    mcp.tool()(handlers.get_model_defaults)
+    mcp.tool()(handlers.list_model_defaults)
     return mcp
