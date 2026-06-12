@@ -1,13 +1,14 @@
 """Exception taxonomy for webui-forge-maestro.
 
-Two trunks under ``MaestroError`` make it unambiguous which machine to look
-at when something fails:
+Branches under ``MaestroError`` make it unambiguous what failed:
 
 * ``ForgeError`` and its subclasses — the failure happened on the Forge
   host (HTTP transport, HTTP response, or empty/malformed payload).
 * ``LocalIOError`` — the failure happened on the MCP host's filesystem.
+* ``InvalidSubfolderError`` — the caller passed an unusable output
+  subfolder; raised before any Forge call.
 
-Each constructor formats a tagged message so the side is visible even if
+Each constructor formats a tagged message so the source is visible even if
 only the message string survives downstream.
 """
 
@@ -62,3 +63,12 @@ class LocalIOError(MaestroError):
         self.abs_path = abs_path
         self.operation = operation
         self.cause = cause
+
+
+class InvalidSubfolderError(MaestroError):
+    """Caller passed a subfolder that isn't a safe relative directory name."""
+
+    def __init__(self, subfolder: str, reason: str) -> None:
+        super().__init__(f"[output] invalid subfolder {subfolder!r}: {reason}")
+        self.subfolder = subfolder
+        self.reason = reason

@@ -7,6 +7,7 @@ from webui_forge_maestro.errors import (
     ForgeEmptyResponseError,
     ForgeError,
     ForgeUnreachableError,
+    InvalidSubfolderError,
     LocalIOError,
     MaestroError,
 )
@@ -61,6 +62,18 @@ def test_local_io_error_message_format() -> None:
     assert err.abs_path == Path("/home/user/output")
     assert err.operation == "mkdir"
     assert err.cause == "Permission denied"
+
+
+def test_invalid_subfolder_error_descends_from_maestro_error_but_not_forge_error() -> None:
+    assert issubclass(InvalidSubfolderError, MaestroError)
+    assert not issubclass(InvalidSubfolderError, ForgeError)
+
+
+def test_invalid_subfolder_error_message_format() -> None:
+    err = InvalidSubfolderError("cat.png", "that looks like a file name")
+    assert str(err) == "[output] invalid subfolder 'cat.png': that looks like a file name"
+    assert err.subfolder == "cat.png"
+    assert err.reason == "that looks like a file name"
 
 
 def test_errors_are_raisable_and_catchable_via_base() -> None:
