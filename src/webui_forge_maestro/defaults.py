@@ -3,8 +3,9 @@
 import json
 import os
 from pathlib import Path
+from typing import cast
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from webui_forge_maestro.errors import LocalIOError
 
@@ -35,12 +36,24 @@ def load_defaults(path: Path) -> dict[str, ModelDefaults]:
         text = path.read_text()
     except OSError as exc:
         raise LocalIOError(path.resolve(), "read", str(exc)) from exc
-    raw = json.loads(text)
-    return {model: ModelDefaults.model_validate(value) for model, value in raw.items()}
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise LocalIOError(path.resolve(), "parse", str(exc)) from exc
+    if not isinstance(raw, dict):
+        raise LocalIOError(
+            path.resolve(), "parse", f"expected a JSON object, got {type(raw).__name__}"
+        )
+    raw_dict = cast("dict[str, object]", raw)
+    try:
+        return {model: ModelDefaults.model_validate(value) for model, value in raw_dict.items()}
+    except ValidationError as exc:
+        raise LocalIOError(path.resolve(), "parse", str(exc)) from exc
 
 
 def save_defaults(path: Path, data: dict[str, ModelDefaults]) -> None:
-    """Atomically write all per-model defaults. Only set fields are persisted."""
+    """Atomically write all per-model defaults. Only set fields are persisted.
+    Creates parent directories if needed."""
     payload = {model: defaults.model_dump(exclude_none=True) for model, defaults in data.items()}
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -52,6 +65,7 @@ def save_defaults(path: Path, data: dict[str, ModelDefaults]) -> None:
 
 
 def get_model_defaults(path: Path, model: str) -> ModelDefaults | None:
+    """Return saved defaults for ``model``, or ``None`` if none exist."""
     return load_defaults(path).get(model)
 
 
@@ -67,4 +81,7 @@ def set_model_defaults(path: Path, model: str, patch: ModelDefaults) -> ModelDef
 
 
 def list_model_defaults(path: Path) -> dict[str, ModelDefaults]:
+    """Return saved defaults for every model.
+
+    Alias of ``load_defaults`` for naming symmetry with the tool layer."""
     return load_defaults(path)
