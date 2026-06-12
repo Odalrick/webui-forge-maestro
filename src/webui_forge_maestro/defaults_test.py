@@ -12,6 +12,7 @@ from webui_forge_maestro.defaults import (
     save_defaults,
     set_model_defaults,
 )
+from webui_forge_maestro.errors import LocalIOError
 
 # ---------------------------------------------------------------------------
 # Stage 1 — ModelDefaults model + load/save round-trip
@@ -94,3 +95,30 @@ def test_list_model_defaults_returns_all_saved_models(tmp_path: Path) -> None:
     assert set(result.keys()) == {"model-a", "model-b"}
     assert result["model-a"].steps == 10
     assert result["model-b"].width == 512
+
+
+# ---------------------------------------------------------------------------
+# Stage 3 — atomic write + LocalIOError
+# ---------------------------------------------------------------------------
+
+
+def test_save_defaults_raises_local_io_error_on_readonly_parent(tmp_path: Path) -> None:
+    parent = tmp_path / "readonly"
+    parent.mkdir()
+    parent.chmod(0o500)  # read+execute, no write — mkdir of child fails
+    try:
+        path = parent / "sub" / "defaults.json"
+        with pytest.raises(LocalIOError) as exc:
+            save_defaults(path, {"m": ModelDefaults(steps=1)})
+        assert exc.value.operation == "save"
+        assert str(exc.value).startswith(f"[local {path.resolve()}] save failed:")
+    finally:
+        parent.chmod(0o700)  # restore so pytest can clean up tmp_path
+
+
+def test_save_defaults_leaves_no_tmp_file_on_success(tmp_path: Path) -> None:
+    path = tmp_path / "defaults.json"
+    save_defaults(path, {"m": ModelDefaults(steps=5)})
+
+    tmp_file = path.with_suffix(path.suffix + ".tmp")
+    assert not tmp_file.exists()
