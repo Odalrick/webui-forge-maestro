@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 from pydantic import HttpUrl
 
+from webui_forge_maestro import defaults as defaults_store
 from webui_forge_maestro.config import Settings
 from webui_forge_maestro.errors import ForgeEmptyResponseError, InvalidSubfolderError
 from webui_forge_maestro.forge import ForgeClient
@@ -104,6 +105,7 @@ def test_generate_image_full_flow(fake_forge: Mock, settings: Settings, tmp_path
         webui_url=HttpUrl("http://forge.test"),
         output_dir=tmp_path,
     )
+    fake_forge.get_current_model_name.return_value = None
     fake_forge.txt2img.return_value = Txt2ImgResponse(
         images=[
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII="
@@ -135,6 +137,7 @@ def test_generate_image_routes_into_subfolder(fake_forge: Mock, tmp_path: Path) 
         webui_url=HttpUrl("http://forge.test"),
         output_dir=tmp_path,
     )
+    fake_forge.get_current_model_name.return_value = None
     fake_forge.txt2img.return_value = Txt2ImgResponse(
         images=[
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII="
@@ -221,6 +224,7 @@ def test_upscale_images_coerces_resize_mode_string_to_int(fake_forge: Mock, tmp_
 def test_generate_image_raises_forge_empty_response_when_no_images(
     fake_forge: Mock, settings: Settings
 ) -> None:
+    fake_forge.get_current_model_name.return_value = None
     fake_forge.txt2img.return_value = Txt2ImgResponse(images=[])
     fake_forge.base_url = "http://forge.test"
     handlers = ToolHandlers(fake_forge, settings)
@@ -291,3 +295,105 @@ def test_upscale_images_rejects_bad_subfolder_before_calling_forge(
         handlers.upscale_images(images=[str(source)], subfolder="out.png")
 
     fake_forge.extra_batch_images.assert_not_called()
+
+
+def test_generate_image_uses_per_model_default_when_no_explicit_value(
+    fake_forge: Mock, tmp_path: Path
+) -> None:
+    settings = Settings(
+        webui_url=HttpUrl("http://forge.test"),
+        output_dir=tmp_path,
+        defaults_file=tmp_path / "defaults.json",
+    )
+    defaults_store.set_model_defaults(
+        tmp_path / "defaults.json",
+        "flux1-dev",
+        defaults_store.ModelDefaults(steps=12, cfg_scale=2.0),
+    )
+    fake_forge.get_current_model_name.return_value = "flux1-dev [abc123]"
+    fake_forge.list_models.return_value = [
+        ForgeModel(
+            title="flux1-dev [abc123]",
+            model_name="flux1-dev",
+            hash="abc123",
+            sha256="abc123def",
+            filename="/m/flux1-dev.safetensors",
+            config=None,
+        )
+    ]
+    fake_forge.txt2img.return_value = Txt2ImgResponse(
+        images=[
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII="
+        ]
+    )
+    fake_forge.png_info.return_value = ""
+    handlers = ToolHandlers(fake_forge, settings)
+
+    handlers.generate_image(prompt="x")
+
+    request = fake_forge.txt2img.call_args.args[0]
+    assert request.steps == 12
+    assert request.cfg_scale == 2.0
+    assert request.width == 1024  # global fallback for unset per-model field
+
+
+def test_generate_image_explicit_value_overrides_per_model_default(
+    fake_forge: Mock, tmp_path: Path
+) -> None:
+    settings = Settings(
+        webui_url=HttpUrl("http://forge.test"),
+        output_dir=tmp_path,
+        defaults_file=tmp_path / "defaults.json",
+    )
+    defaults_store.set_model_defaults(
+        tmp_path / "defaults.json",
+        "flux1-dev",
+        defaults_store.ModelDefaults(steps=12, cfg_scale=2.0),
+    )
+    fake_forge.get_current_model_name.return_value = "flux1-dev [abc123]"
+    fake_forge.list_models.return_value = [
+        ForgeModel(
+            title="flux1-dev [abc123]",
+            model_name="flux1-dev",
+            hash="abc123",
+            sha256="abc123def",
+            filename="/m/flux1-dev.safetensors",
+            config=None,
+        )
+    ]
+    fake_forge.txt2img.return_value = Txt2ImgResponse(
+        images=[
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII="
+        ]
+    )
+    fake_forge.png_info.return_value = ""
+    handlers = ToolHandlers(fake_forge, settings)
+
+    handlers.generate_image(prompt="x", steps=50)
+
+    request = fake_forge.txt2img.call_args.args[0]
+    assert request.steps == 50
+
+
+def test_generate_image_falls_back_to_global_when_active_model_not_found(
+    fake_forge: Mock, tmp_path: Path
+) -> None:
+    settings = Settings(
+        webui_url=HttpUrl("http://forge.test"),
+        output_dir=tmp_path,
+        defaults_file=tmp_path / "defaults.json",
+    )
+    fake_forge.get_current_model_name.return_value = "ghost [zzz]"
+    fake_forge.list_models.return_value = []
+    fake_forge.txt2img.return_value = Txt2ImgResponse(
+        images=[
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII="
+        ]
+    )
+    fake_forge.png_info.return_value = ""
+    handlers = ToolHandlers(fake_forge, settings)
+
+    handlers.generate_image(prompt="x")
+
+    request = fake_forge.txt2img.call_args.args[0]
+    assert request.steps == 25
