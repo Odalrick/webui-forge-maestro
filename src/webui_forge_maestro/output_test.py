@@ -161,11 +161,6 @@ def test_resolve_subfolder_allows_nested_segments(tmp_path: Path) -> None:
     assert resolve_subfolder(tmp_path, "flowers/red") == tmp_path / "flowers" / "red"
 
 
-def test_resolve_subfolder_result_stays_under_root(tmp_path: Path) -> None:
-    result = resolve_subfolder(tmp_path, "flowers/red")
-    assert result.is_relative_to(tmp_path)
-
-
 @pytest.mark.parametrize("bad", ["cat.png", "flowers/cat.jpeg", "shot.WEBP"])
 def test_resolve_subfolder_rejects_file_shaped_paths(tmp_path: Path, bad: str) -> None:
     with pytest.raises(InvalidSubfolderError) as exc:
@@ -179,3 +174,4 @@ def test_resolve_subfolder_rejects_out_of_charset(tmp_path: Path, bad: str) -> N
     with pytest.raises(InvalidSubfolderError) as exc:
         resolve_subfolder(tmp_path, bad)
     assert exc.value.subfolder == bad
+    assert "must match" in str(exc.value)
