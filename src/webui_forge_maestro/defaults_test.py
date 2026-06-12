@@ -6,8 +6,11 @@ from pydantic import ValidationError
 
 from webui_forge_maestro.defaults import (
     ModelDefaults,
+    get_model_defaults,
+    list_model_defaults,
     load_defaults,
     save_defaults,
+    set_model_defaults,
 )
 
 # ---------------------------------------------------------------------------
@@ -42,3 +45,52 @@ def test_save_defaults_excludes_none_fields_from_json(tmp_path: Path) -> None:
     raw = json.loads(path.read_text())
 
     assert raw == {"flux1-dev": {"steps": 30}}
+
+
+# ---------------------------------------------------------------------------
+# Stage 2 — get/set/list with per-field merge
+# ---------------------------------------------------------------------------
+
+
+def test_set_model_defaults_merges_subsequent_patches(tmp_path: Path) -> None:
+    path = tmp_path / "defaults.json"
+    set_model_defaults(path, "m", ModelDefaults(steps=20))
+    set_model_defaults(path, "m", ModelDefaults(cfg_scale=1.0))
+
+    result = get_model_defaults(path, "m")
+
+    assert result is not None
+    assert result.steps == 20
+    assert result.cfg_scale == 1.0
+
+
+def test_set_model_defaults_returns_merged_result(tmp_path: Path) -> None:
+    path = tmp_path / "defaults.json"
+    set_model_defaults(path, "m", ModelDefaults(steps=20))
+
+    result = set_model_defaults(path, "m", ModelDefaults(cfg_scale=1.0))
+
+    assert result.steps == 20
+    assert result.cfg_scale == 1.0
+
+
+def test_get_model_defaults_returns_none_for_unknown_model(tmp_path: Path) -> None:
+    path = tmp_path / "defaults.json"
+    assert get_model_defaults(path, "unknown") is None
+
+
+def test_list_model_defaults_returns_all_saved_models(tmp_path: Path) -> None:
+    path = tmp_path / "defaults.json"
+    save_defaults(
+        path,
+        {
+            "model-a": ModelDefaults(steps=10),
+            "model-b": ModelDefaults(width=512),
+        },
+    )
+
+    result = list_model_defaults(path)
+
+    assert set(result.keys()) == {"model-a", "model-b"}
+    assert result["model-a"].steps == 10
+    assert result["model-b"].width == 512
