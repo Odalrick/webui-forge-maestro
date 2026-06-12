@@ -21,28 +21,8 @@ Wishlist of improvements. Not prioritised, not committed-to.
   - Need to decide what "feedback" looks like — explicit rating, implicit
     signal (kept vs. discarded), or both.
 
-## Output management
-
-- **Caller-controlled subfolders.** Let `generate_image` (and friends) accept
-  an output subfolder so a batch of flower tests lands in
-  `output/flowers/` automatically, rather than one flat dump.
-- **Hide `output_path` from the documented tool surface.** The MCP wire
-  still carries the parameter (can't really enforce its absence), but the
-  contract callers see should be: you don't pick the root, only an
-  optional subfolder. Anything needed outside the configured root gets
-  moved by the caller after generation. Pairs with the
-  caller-controlled-subfolders item above.
-
 ## Workflow
 
 - **Pull before working.** Operational reminder rather than a feature: start
   sessions with `git pull origin main` so local work isn't built on stale
   state.
-- **Document the temporary-artefact mental model.** Worth a short README
-  section: the configured local output directory is a working scratch
-  area (think `/tmp`). The durable store is Forge's own archive
-  (controlled by Forge's `save_images` flag, written to wherever Forge is
-  configured to put it). Anything that needs to live somewhere specific
-  gets moved out of the scratch area by the caller after generation —
-  filenames and sub-paths inside the scratch root are fair game, the root
-  itself is not.

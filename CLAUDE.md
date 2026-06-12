@@ -49,7 +49,8 @@ Six modules under `src/webui_forge_maestro/`:
 - `models.py` — pydantic wire-shape models; field names match Forge's JSON
   exactly. Tool-input → wire-name translation (`scheduler_name` → `scheduler`,
   `batch_size` → `n_iter`) lives in `server.py`
-- `output.py` — base64 → PNG file, with optional EXIF embedding
+- `output.py` — base64 → PNG file (optional EXIF embedding); `resolve_subfolder`
+  validates a caller subfolder under the configured output root
 - `server.py` — `ToolHandlers` class + `create_server` factory wiring FastMCP
 
 Tool methods live as methods on `ToolHandlers` and are tested directly with a

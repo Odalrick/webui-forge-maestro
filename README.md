@@ -62,6 +62,24 @@ Note that the `REQUEST_TIMEOUT` unit differs from upstream's: upstream reads it 
 milliseconds (default `300_000`); this server reads it as seconds (default `300`).
 Migrating from upstream means dividing your previous value by 1000.
 
+## Output directory
+
+`SD_OUTPUT_DIR` is a **scratch area** — treat it like `/tmp`. Generated and
+upscaled images land there under auto-generated `sd_<uuid7>.png` /
+`upscaled_<name>` filenames. You never choose the filename, and a tool call
+never chooses the root.
+
+The durable store is Forge's own archive: every `generate_image` call sets
+`save_images=true`, so Forge also writes each generation into its configured
+`outdir_txt2img_samples`. Anything you want to keep somewhere specific, copy
+or move out of the scratch area afterwards (`cp`/`mv`).
+
+To group a batch, pass an optional `subfolder` to `generate_image` /
+`upscale_images` — e.g. `flowers` or `flowers/red`, created under the root.
+Subfolder names allow lowercase letters, digits, hyphens and `/`; a name that
+looks like a file (ends in `.png`, `.jpg`, …) is rejected, because the
+filename is generated for you.
+
 ## Registering with Claude Code
 
 ```sh
@@ -83,12 +101,14 @@ sessions where Forge isn't reachable.
 - `generate_image` — txt2img with full parameter control. Returns an
   array of `{path, parameters}` per saved file; `parameters` is the
   human-readable string from Forge's `/sdapi/v1/png-info`, also embedded
-  in the PNG's EXIF `ImageDescription`.
+  in the PNG's EXIF `ImageDescription`. Optional `subfolder` groups the
+  batch under the output root (see [Output directory](#output-directory)).
 - `get_sd_models` — list available checkpoint titles.
 - `set_sd_model` — switch the active checkpoint by `model_name`.
 - `get_sd_upscalers` — list available upscaler names.
 - `upscale_images` — upscale one or more files via the `extra-batch-images`
-  endpoint. Writes `upscaled_<original-name>` next to the output dir.
+  endpoint. Writes `upscaled_<original-name>` under the output dir; optional
+  `subfolder` groups them (see [Output directory](#output-directory)).
 
 LoRAs aren't a separate tool — pass them inline in the prompt as
 `<lora:name:weight>` exactly like in the WebUI.
