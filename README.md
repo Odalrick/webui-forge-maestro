@@ -66,7 +66,7 @@ Migrating from upstream means dividing your previous value by 1000.
 
 `SD_OUTPUT_DIR` is a **scratch area** — treat it like `/tmp`. Generated and
 upscaled images land there under auto-generated `sd_<uuid7>.png` /
-`upscaled_<name>` filenames. You never choose the filename, and a tool call
+`upscaled_<original-name>` filenames. You never choose the filename, and a tool call
 never chooses the root.
 
 The durable store is Forge's own archive: every `generate_image` call sets
@@ -76,8 +76,9 @@ or move out of the scratch area afterwards (`cp`/`mv`).
 
 To group a batch, pass an optional `subfolder` to `generate_image` /
 `upscale_images` — e.g. `flowers` or `flowers/red`, created under the root.
-Subfolder names allow lowercase letters, digits, hyphens and `/`; a name that
-looks like a file (ends in `.png`, `.jpg`, …) is rejected, because the
+A subfolder is one or more `/`-separated segments; each segment must be
+non-empty and contain only lowercase letters, digits, and hyphens. A name
+that looks like a file (ends in `.png`, `.jpg`, …) is rejected, because the
 filename is generated for you.
 
 ## Registering with Claude Code
