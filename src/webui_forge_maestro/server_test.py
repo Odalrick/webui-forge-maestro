@@ -438,6 +438,19 @@ def test_get_model_defaults_returns_empty_then_populated(fake_forge: Mock, tmp_p
     assert result2 == {"model": "flux1-dev", "defaults": {"steps": 10}}
 
 
+def test_list_model_defaults_returns_empty_when_none_saved(
+    fake_forge: Mock, tmp_path: Path
+) -> None:
+    settings = Settings(
+        webui_url=HttpUrl("http://forge.test"),
+        output_dir=tmp_path,
+        defaults_file=tmp_path / "defaults.json",
+    )
+    handlers = ToolHandlers(fake_forge, settings)
+
+    assert handlers.list_model_defaults() == {}
+
+
 def test_list_model_defaults_returns_all_saved(fake_forge: Mock, tmp_path: Path) -> None:
     settings = Settings(
         webui_url=HttpUrl("http://forge.test"),

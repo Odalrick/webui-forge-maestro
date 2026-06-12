@@ -99,12 +99,15 @@ class ToolHandlers:
         model (see set_model_defaults) when not given explicitly.
         """
         dest_dir = resolve_subfolder(self._settings.output_dir, subfolder)
+        # Resolving the active model takes two extra Forge calls (current
+        # checkpoint + model list); a failure in either aborts the generation
+        # before txt2img, which is fine — Forge is unreachable anyway.
         model_name = self._resolve_active_model_name()
-        per_model = (
-            defaults_store.get_model_defaults(self._settings.defaults_file, model_name)
-            if model_name is not None
-            else None
-        ) or defaults_store.ModelDefaults()
+        per_model = None
+        if model_name is not None:
+            per_model = defaults_store.get_model_defaults(self._settings.defaults_file, model_name)
+        if per_model is None:
+            per_model = defaults_store.ModelDefaults()
         steps = _resolve(steps, per_model.steps, _DEFAULT_STEPS)
         width = _resolve(width, per_model.width, _DEFAULT_WIDTH)
         height = _resolve(height, per_model.height, _DEFAULT_HEIGHT)
