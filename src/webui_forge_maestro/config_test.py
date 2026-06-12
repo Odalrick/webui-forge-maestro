@@ -40,7 +40,7 @@ def test_from_env_uses_upstream_defaults_when_env_is_empty(
     assert settings.upscaler_2 == "None"
 
 
-def test_from_env_reads_all_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_from_env_reads_all_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("SD_WEBUI_URL", "http://forge.test")
     monkeypatch.setenv("SD_OUTPUT_DIR", "/tmp/out")
     monkeypatch.setenv("SD_AUTH_USER", "alice")
@@ -52,6 +52,7 @@ def test_from_env_reads_all_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SD_UPSCALE_HEIGHT", "2048")
     monkeypatch.setenv("SD_UPSCALER_1", "ESRGAN_4x")
     monkeypatch.setenv("SD_UPSCALER_2", "R-ESRGAN 4x+")
+    monkeypatch.setenv("SD_DEFAULTS_FILE", str(tmp_path / "custom-defaults.json"))
 
     settings = Settings.from_env()
 
@@ -67,6 +68,7 @@ def test_from_env_reads_all_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.upscale_height == 2048
     assert settings.upscaler_1 == "ESRGAN_4x"
     assert settings.upscaler_2 == "R-ESRGAN 4x+"
+    assert settings.defaults_file == tmp_path / "custom-defaults.json"
 
 
 def test_partial_auth_credentials_are_ignored_either_direction(
@@ -124,6 +126,7 @@ def test_defaults_file_honours_explicit_env_override(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.setenv("SD_DEFAULTS_FILE", str(tmp_path / "custom.json"))
 
     assert Settings.from_env().defaults_file == tmp_path / "custom.json"

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, HttpUrl, SecretStr
 
 
 def _default_defaults_file() -> Path:
+    """Per-model defaults file path, honouring ``XDG_CONFIG_HOME`` (else ~/.config)."""
     config_home = os.environ.get("XDG_CONFIG_HOME")
     base = Path(config_home) if config_home else Path.home() / ".config"
     return base / "webui-forge-maestro" / "defaults.json"
