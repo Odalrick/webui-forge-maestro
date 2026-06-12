@@ -21,6 +21,7 @@ def test_from_env_uses_upstream_defaults_when_env_is_empty(
         "SD_UPSCALE_HEIGHT",
         "SD_UPSCALER_1",
         "SD_UPSCALER_2",
+        "SD_DEFAULTS_FILE",
     ]:
         monkeypatch.delenv(var, raising=False)
 
@@ -95,3 +96,34 @@ def test_from_env_treats_empty_string_env_vars_as_unset(
     assert settings.upscaler_2 == "None"
     assert settings.auth_user is None
     assert settings.auth_pass is None
+
+
+def test_defaults_file_uses_xdg_config_home_when_set(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("SD_DEFAULTS_FILE", raising=False)
+
+    assert Settings.from_env().defaults_file == tmp_path / "webui-forge-maestro" / "defaults.json"
+
+
+def test_defaults_file_falls_back_to_home_config_when_xdg_unset(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("SD_DEFAULTS_FILE", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    expected = tmp_path / ".config" / "webui-forge-maestro" / "defaults.json"
+    assert Settings.from_env().defaults_file == expected
+
+
+def test_defaults_file_honours_explicit_env_override(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("SD_DEFAULTS_FILE", str(tmp_path / "custom.json"))
+
+    assert Settings.from_env().defaults_file == tmp_path / "custom.json"
