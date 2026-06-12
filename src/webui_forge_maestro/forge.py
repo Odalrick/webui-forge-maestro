@@ -6,6 +6,7 @@ about ``httpx`` internals.
 """
 
 import time
+from typing import cast
 
 import httpx
 
@@ -56,6 +57,20 @@ class ForgeClient:
     def list_models(self) -> list[ForgeModel]:
         data = self._get_list("/sdapi/v1/sd-models")
         return [ForgeModel.model_validate(item) for item in data]
+
+    def get_current_model_name(self) -> str | None:
+        """Return the active checkpoint identifier from ``/sdapi/v1/options``.
+
+        This is whatever Forge stores in ``sd_model_checkpoint`` — typically the
+        title-with-hash (e.g. ``'flux1-dev [4af6c1d6a3]'``). Mapping it to a
+        hash-free model_name is the caller's job. Returns ``None`` if unset.
+        """
+        data = self._get("/sdapi/v1/options")
+        if not isinstance(data, dict):
+            return None
+        mapping = cast("dict[str, object]", data)
+        value = mapping.get("sd_model_checkpoint")
+        return value if isinstance(value, str) and value else None
 
     def set_model(self, model_name: str) -> None:
         """Switch the active checkpoint to ``model_name``."""
