@@ -57,6 +57,7 @@ optional; defaults match upstream `Ichigo3766/image-gen-mcp` exactly.
 | `SD_UPSCALE_HEIGHT`       | `512`                    | Target height when `SD_RESIZE_MODE=1`                          |
 | `SD_UPSCALER_1`           | `R-ESRGAN 4x+`           | Default primary upscaler                                       |
 | `SD_UPSCALER_2`           | `None`                   | Default secondary upscaler (literal string `None` = disabled)  |
+| `SD_DEFAULTS_FILE`        | `~/.config/webui-forge-maestro/defaults.json` (XDG) | Per-model default parameters for `generate_image` |
 
 Note that the `REQUEST_TIMEOUT` unit differs from upstream's: upstream reads it as
 milliseconds (default `300_000`); this server reads it as seconds (default `300`).
@@ -81,6 +82,36 @@ non-empty and contain only lowercase letters, digits, and hyphens. A name
 that looks like a file (ends in `.png`, `.jpg`, …) is rejected, because the
 filename is generated for you.
 
+## Per-model defaults
+
+`generate_image` resolves each omitted parameter in precedence order:
+**explicit caller argument → saved per-model default → built-in global default**
+(steps=25, width=1024, height=1024, cfg\_scale=7.0, sampler="Euler",
+scheduler="Simple", distilled\_cfg\_scale=3.5).
+
+Defaults are keyed by the checkpoint's hash-free `model_name` and applied to
+whichever checkpoint is currently active — the server resolves the active model
+automatically, so you don't have to pass a model name at generate time.
+
+**Dial-in workflow:** tune a generation until it looks right, then persist those
+settings with `set_model_defaults`:
+
+```
+set_model_defaults(model="<model_name>", steps=30, cfg_scale=6.0)
+```
+
+Only the fields you pass are updated (merge, not replace). Inspect saved values
+with `get_model_defaults(model="<model_name>")` (one model) or
+`list_model_defaults()` (all models).
+
+Only the visual knobs are defaultable: `steps`, `width`, `height`, `cfg_scale`,
+`sampler_name`, `scheduler_name`, `distilled_cfg_scale`. Seed, batch size, and
+the boolean toggles (`restore_faces`, `tiling`) are not.
+
+Defaults are stored in the file pointed to by `SD_DEFAULTS_FILE` (default
+`~/.config/webui-forge-maestro/defaults.json`). The file is yours to edit,
+version, and back up — the server never touches a git repo.
+
 ## Registering with Claude Code
 
 ```sh
@@ -99,17 +130,26 @@ sessions where Forge isn't reachable.
 
 ## Tools exposed
 
-- `generate_image` — txt2img with full parameter control. Returns an
-  array of `{path, parameters}` per saved file; `parameters` is the
-  human-readable string from Forge's `/sdapi/v1/png-info`, also embedded
-  in the PNG's EXIF `ImageDescription`. Optional `subfolder` groups the
-  batch under the output root (see [Output directory](#output-directory)).
+- `generate_image` — txt2img with full parameter control. Omitted parameters
+  fall back to per-model defaults then global defaults
+  (see [Per-model defaults](#per-model-defaults)). Returns an array of
+  `{path, parameters}` per saved file; `parameters` is the human-readable
+  string from Forge's `/sdapi/v1/png-info`, also embedded in the PNG's EXIF
+  `ImageDescription`. Optional `subfolder` groups the batch under the output
+  root (see [Output directory](#output-directory)).
 - `get_sd_models` — list available checkpoint titles.
 - `set_sd_model` — switch the active checkpoint by `model_name`.
 - `get_sd_upscalers` — list available upscaler names.
 - `upscale_images` — upscale one or more files via the `extra-batch-images`
   endpoint. Writes `upscaled_<original-name>` under the output dir; optional
   `subfolder` groups them (see [Output directory](#output-directory)).
+- `set_model_defaults` — save or merge per-model defaults for `generate_image`;
+  only the fields you pass are updated
+  (see [Per-model defaults](#per-model-defaults)).
+- `get_model_defaults` — return saved defaults for one model by `model_name`
+  (see [Per-model defaults](#per-model-defaults)).
+- `list_model_defaults` — return saved defaults for every model
+  (see [Per-model defaults](#per-model-defaults)).
 
 LoRAs aren't a separate tool — pass them inline in the prompt as
 `<lora:name:weight>` exactly like in the WebUI.

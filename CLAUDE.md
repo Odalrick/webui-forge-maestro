@@ -40,9 +40,10 @@ Python 3.14 (pinned in `.python-version`; ruff and pyright both target `py314`).
 
 ## Architecture
 
-Six modules under `src/webui_forge_maestro/`:
+Seven modules under `src/webui_forge_maestro/`:
 
 - `config.py` — `Settings` model, env-loaded
+- `defaults.py` — per-model `generate_image` defaults: JSON load/save/merge keyed by `model_name`, read at generate time
 - `errors.py` — exception taxonomy (`MaestroError` base, `ForgeError`
   trunk with three subclasses, plus `LocalIOError` for local file I/O)
 - `forge.py` — typed `httpx` client for Forge's `/sdapi/v1/*` endpoints
@@ -71,6 +72,7 @@ Conventional commits, scoped:
 
 - `bootstrap` — initial repo setup, dependency wiring
 - `config` — `Settings` and env loading
+- `defaults` — per-model defaults store (`defaults.py`)
 - `errors` — exception taxonomy in `errors.py`
 - `forge` — HTTP client, wire-shape models
 - `output` — file writing, EXIF
