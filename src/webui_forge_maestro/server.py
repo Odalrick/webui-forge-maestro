@@ -19,7 +19,11 @@ from webui_forge_maestro.models import (
     ExtraBatchImagesRequest,
     Txt2ImgRequest,
 )
-from webui_forge_maestro.output import save_generated_image, save_upscaled_image
+from webui_forge_maestro.output import (
+    resolve_subfolder,
+    save_generated_image,
+    save_upscaled_image,
+)
 
 
 class ToolHandlers:
@@ -55,9 +59,16 @@ class ToolHandlers:
         restore_faces: bool = False,
         tiling: bool = False,
         distilled_cfg_scale: float = 3.5,
-        output_path: str | None = None,
+        subfolder: str | None = None,
     ) -> list[dict[str, str]]:
-        """Generate one or more images via Forge's txt2img endpoint and save each to disk."""
+        """Generate one or more images via Forge's txt2img endpoint and save each to disk.
+
+        Files always land under the configured output root with an
+        auto-generated uuid7 name. Pass ``subfolder`` (e.g. ``flowers`` or
+        ``flowers/red``) to group a batch; you cannot choose the root or the
+        filename. To keep a file elsewhere, copy or move it after generation.
+        """
+        dest_dir = resolve_subfolder(self._settings.output_dir, subfolder)
         request = Txt2ImgRequest(
             prompt=prompt,
             negative_prompt=negative_prompt,
@@ -81,8 +92,6 @@ class ToolHandlers:
         response = self._forge.txt2img(request)
         if not response.images:
             raise ForgeEmptyResponseError(self._forge.base_url, "/sdapi/v1/txt2img")
-
-        dest_dir = Path(output_path) if output_path else self._settings.output_dir
 
         results: list[dict[str, str]] = []
         for b64_image in response.images:

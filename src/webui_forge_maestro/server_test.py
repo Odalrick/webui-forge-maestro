@@ -6,7 +6,7 @@ import pytest
 from pydantic import HttpUrl
 
 from webui_forge_maestro.config import Settings
-from webui_forge_maestro.errors import ForgeEmptyResponseError
+from webui_forge_maestro.errors import ForgeEmptyResponseError, InvalidSubfolderError
 from webui_forge_maestro.forge import ForgeClient
 from webui_forge_maestro.models import ForgeModel, ForgeUpscaler, Txt2ImgResponse
 from webui_forge_maestro.server import ToolHandlers, create_server
@@ -130,10 +130,10 @@ def test_generate_image_full_flow(fake_forge: Mock, settings: Settings, tmp_path
     assert request.cfg_scale == 7.0
 
 
-def test_generate_image_respects_output_path_override(fake_forge: Mock, tmp_path: Path) -> None:
+def test_generate_image_routes_into_subfolder(fake_forge: Mock, tmp_path: Path) -> None:
     settings = Settings(
         webui_url=HttpUrl("http://forge.test"),
-        output_dir=tmp_path / "default",
+        output_dir=tmp_path,
     )
     fake_forge.txt2img.return_value = Txt2ImgResponse(
         images=[
@@ -143,11 +143,20 @@ def test_generate_image_respects_output_path_override(fake_forge: Mock, tmp_path
     fake_forge.png_info.return_value = ""
     handlers = ToolHandlers(fake_forge, settings)
 
-    override = tmp_path / "alt"
-    result = handlers.generate_image(prompt="a cat", output_path=str(override))
+    result = handlers.generate_image(prompt="a cat", subfolder="flowers/red")
 
-    assert Path(result[0]["path"]).parent == override.resolve()
-    assert not (tmp_path / "default").exists()
+    assert Path(result[0]["path"]).parent == (tmp_path / "flowers" / "red").resolve()
+
+
+def test_generate_image_rejects_bad_subfolder_before_calling_forge(
+    fake_forge: Mock, settings: Settings
+) -> None:
+    handlers = ToolHandlers(fake_forge, settings)
+
+    with pytest.raises(InvalidSubfolderError):
+        handlers.generate_image(prompt="a cat", subfolder="cat.png")
+
+    fake_forge.txt2img.assert_not_called()
 
 
 def test_upscale_images_reads_files_and_writes_outputs(fake_forge: Mock, tmp_path: Path) -> None:
