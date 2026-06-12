@@ -11,6 +11,7 @@ from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
 
+from webui_forge_maestro import defaults as defaults_store
 from webui_forge_maestro.config import Settings
 from webui_forge_maestro.errors import ForgeEmptyResponseError
 from webui_forge_maestro.forge import ForgeClient
@@ -25,11 +26,38 @@ from webui_forge_maestro.output import (
     save_upscaled_image,
 )
 
+_DEFAULT_STEPS = 25
+_DEFAULT_WIDTH = 1024
+_DEFAULT_HEIGHT = 1024
+_DEFAULT_CFG_SCALE = 7.0
+_DEFAULT_SAMPLER_NAME = "Euler"
+_DEFAULT_SCHEDULER_NAME = "Simple"
+_DEFAULT_DISTILLED_CFG_SCALE = 3.5
+
+
+def _resolve[T](explicit: T | None, per_model: T | None, fallback: T) -> T:
+    """First non-None of: explicit caller value, per-model default, global fallback."""
+    if explicit is not None:
+        return explicit
+    if per_model is not None:
+        return per_model
+    return fallback
+
 
 class ToolHandlers:
     def __init__(self, forge: ForgeClient, settings: Settings) -> None:
         self._forge = forge
         self._settings = settings
+
+    def _resolve_active_model_name(self) -> str | None:
+        """Map the active Forge checkpoint to its hash-free model_name, or None."""
+        current = self._forge.get_current_model_name()
+        if current is None:
+            return None
+        for model in self._forge.list_models():
+            if current in (model.title, model.model_name):
+                return model.model_name
+        return None
 
     def get_sd_upscalers(self) -> list[str]:
         """Return the names of all upscalers available in Forge."""
@@ -48,17 +76,17 @@ class ToolHandlers:
         self,
         prompt: str,
         negative_prompt: str = "",
-        steps: int = 25,
-        width: int = 1024,
-        height: int = 1024,
-        cfg_scale: float = 7.0,
-        sampler_name: str = "Euler",
-        scheduler_name: str = "Simple",
+        steps: int | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        cfg_scale: float | None = None,
+        sampler_name: str | None = None,
+        scheduler_name: str | None = None,
         seed: int = -1,
         batch_size: int = 1,
         restore_faces: bool = False,
         tiling: bool = False,
-        distilled_cfg_scale: float = 3.5,
+        distilled_cfg_scale: float | None = None,
         subfolder: str | None = None,
     ) -> list[dict[str, str]]:
         """Generate one or more images via Forge's txt2img endpoint and save each to disk.
@@ -67,8 +95,28 @@ class ToolHandlers:
         auto-generated uuid7 name. Pass ``subfolder`` (e.g. ``flowers`` or
         ``flowers/red``) to group a batch; you cannot choose the root or the
         filename. To keep a file elsewhere, copy or move it after generation.
+        Defaults for steps/size/cfg/sampler/scheduler are resolved per active
+        model (see set_model_defaults) when not given explicitly.
         """
         dest_dir = resolve_subfolder(self._settings.output_dir, subfolder)
+        # Resolving the active model takes two extra Forge calls (current
+        # checkpoint + model list); a failure in either aborts the generation
+        # before txt2img, which is fine — Forge is unreachable anyway.
+        model_name = self._resolve_active_model_name()
+        per_model = None
+        if model_name is not None:
+            per_model = defaults_store.get_model_defaults(self._settings.defaults_file, model_name)
+        if per_model is None:
+            per_model = defaults_store.ModelDefaults()
+        steps = _resolve(steps, per_model.steps, _DEFAULT_STEPS)
+        width = _resolve(width, per_model.width, _DEFAULT_WIDTH)
+        height = _resolve(height, per_model.height, _DEFAULT_HEIGHT)
+        cfg_scale = _resolve(cfg_scale, per_model.cfg_scale, _DEFAULT_CFG_SCALE)
+        sampler_name = _resolve(sampler_name, per_model.sampler_name, _DEFAULT_SAMPLER_NAME)
+        scheduler_name = _resolve(scheduler_name, per_model.scheduler_name, _DEFAULT_SCHEDULER_NAME)
+        distilled_cfg_scale = _resolve(
+            distilled_cfg_scale, per_model.distilled_cfg_scale, _DEFAULT_DISTILLED_CFG_SCALE
+        )
         request = Txt2ImgRequest(
             prompt=prompt,
             negative_prompt=negative_prompt,
@@ -170,6 +218,43 @@ class ToolHandlers:
             results.append({"path": str(path)})
         return results
 
+    def set_model_defaults(
+        self,
+        model: str,
+        steps: int | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        cfg_scale: float | None = None,
+        sampler_name: str | None = None,
+        scheduler_name: str | None = None,
+        distilled_cfg_scale: float | None = None,
+    ) -> dict[str, object]:
+        """Save/merge default generate_image parameters for one model (by
+        hash-free ``model_name``). Only the fields you pass change; the rest of the
+        model's saved defaults are preserved. Returns the model's full saved
+        defaults after the merge."""
+        patch = defaults_store.ModelDefaults(
+            steps=steps,
+            width=width,
+            height=height,
+            cfg_scale=cfg_scale,
+            sampler_name=sampler_name,
+            scheduler_name=scheduler_name,
+            distilled_cfg_scale=distilled_cfg_scale,
+        )
+        merged = defaults_store.set_model_defaults(self._settings.defaults_file, model, patch)
+        return {"model": model, "defaults": merged.model_dump(exclude_none=True)}
+
+    def get_model_defaults(self, model: str) -> dict[str, object]:
+        """Return the saved defaults for ``model`` (empty if none saved)."""
+        saved = defaults_store.get_model_defaults(self._settings.defaults_file, model)
+        return {"model": model, "defaults": saved.model_dump(exclude_none=True) if saved else {}}
+
+    def list_model_defaults(self) -> dict[str, dict[str, object]]:
+        """Return saved defaults for every model that has any, keyed by model_name."""
+        saved = defaults_store.list_model_defaults(self._settings.defaults_file)
+        return {model: defaults.model_dump(exclude_none=True) for model, defaults in saved.items()}
+
 
 def create_server(handlers: ToolHandlers) -> FastMCP:
     mcp = FastMCP("maestro-webui-forge")
@@ -178,4 +263,7 @@ def create_server(handlers: ToolHandlers) -> FastMCP:
     mcp.tool()(handlers.set_sd_model)
     mcp.tool()(handlers.generate_image)
     mcp.tool()(handlers.upscale_images)
+    mcp.tool()(handlers.set_model_defaults)
+    mcp.tool()(handlers.get_model_defaults)
+    mcp.tool()(handlers.list_model_defaults)
     return mcp

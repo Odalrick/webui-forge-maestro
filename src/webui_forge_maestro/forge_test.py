@@ -411,3 +411,39 @@ def test_get_does_not_retry_on_connect_error(
         client.list_upscalers()
     assert route.call_count == 1
     assert slept == []
+
+
+@respx.mock
+def test_get_current_model_name_returns_checkpoint(client: ForgeClient) -> None:
+    respx.get("http://forge.test/sdapi/v1/options").mock(
+        return_value=httpx.Response(
+            200,
+            json={"sd_model_checkpoint": "flux1-dev [4af6c1d6a3]"},
+        )
+    )
+
+    result = client.get_current_model_name()
+
+    assert result == "flux1-dev [4af6c1d6a3]"
+
+
+@respx.mock
+def test_get_current_model_name_returns_none_when_absent(client: ForgeClient) -> None:
+    respx.get("http://forge.test/sdapi/v1/options").mock(return_value=httpx.Response(200, json={}))
+
+    result = client.get_current_model_name()
+
+    assert result is None
+
+
+@respx.mock
+def test_get_current_model_name_raises_forge_api_error_on_500(client: ForgeClient) -> None:
+    respx.get("http://forge.test/sdapi/v1/options").mock(
+        return_value=httpx.Response(500, text="internal server error")
+    )
+
+    with pytest.raises(ForgeAPIError) as exc:
+        client.get_current_model_name()
+    assert str(exc.value).startswith("[Forge http://forge.test/sdapi/v1/options] HTTP 500:")
+    assert exc.value.status == 500
+    assert exc.value.path == "/sdapi/v1/options"
